@@ -112,9 +112,11 @@ Now, let the automated AI-OS installer configure your repository. It will copy t
    bash ./scripts/install.sh "/path/to/Project-X"
    ```
 
-#### **Option C: Manual Copy (If you prefer not to run scripts)**
+#### **Option C: Manual Copy (New, empty projects only)**
 
-If you prefer to copy the template files manually:
+> ⚠️ These commands overwrite files with the same name, such as `.gitignore`, `CLAUDE.md` and `.claude/settings.json`. In an existing project, use the installer, which keeps them.
+
+To copy the template files manually:
 - **Windows (PowerShell):**
   ```powershell
   # Inside your ai-operating-system folder:
@@ -314,6 +316,10 @@ Because AI-OS stores your project memory and active task progress in Markdown fi
 
 ---
 
+Tools that support agent skills also get 10 of them, for example `plan-feature`, `fix-bug`, `vet-dependency` and `client-handover`. Describe the task, or name the skill.
+
+---
+
 ### 5. Running Health Diagnostics
 Anytime you want to verify your repository's AI-OS configuration:
 
@@ -327,6 +333,13 @@ It tests 27 key integrity checks across rules, documentation, hooks, and securit
 ### 6. Smart Pre-Commit Secret Armor & Actionable Remediation
 AI-OS automatically protects you from accidentally committing API keys, tokens, or `.env` files to GitHub.
 If a secret is ever staged, the Git Pre-Commit Guard (`.githooks/pre-commit`) blocks the commit and outputs the exact 3-step copy-paste commands to fix `.gitignore` and unstage the secret safely.
+
+---
+
+### 7. Audits and the Pull Request Gate
+- Audit any repository without changing it: `python3 scripts/ai_os.py scan /path/to/project --html report.html`
+- The installer adds `.github/workflows/ai-os-gate.yml`. In GitHub branch protection, make **AI-OS gate** a required check so it can block a merge.
+- Remove AI-OS from a project: `python3 scripts/ai_os.py uninstall /path/to/project --dry-run`, then again without `--dry-run`.
 
 ---
 

@@ -5,9 +5,12 @@ Stdlib-only (Python 3.9+) verification engine for coding-agent hallucination def
 - deps: audit added package dependencies against .ai/deps-approved.txt
 - imports: static resolution of imports against manifests, stdlib, and aliases
 - registry-check: online validation of maturity and typosquatting heuristics (requires --online)
+- check-command: flag unapproved packages in an install command before it runs
 - run: command runner capturing execution proof into .ai/evidence/
 - evidence: validation of un-stale evidence records for current commit
 """
+
+from __future__ import annotations
 
 import argparse
 import ast
@@ -16,11 +19,17 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+
+try:
+    import tomllib  # Python 3.11+
+except ImportError:
+    tomllib = None
 
 # Ensure UTF-8 output even on legacy Windows terminals
 if hasattr(sys.stdout, "reconfigure"):
@@ -158,6 +167,19 @@ def normalize_pkg_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip().lower())
 
 
+def normalize_npm_name(name: str) -> str:
+    """Normalize an npm name. Dots, dashes and underscores are significant on npm."""
+    return name.strip().lower()
+
+
+ECOSYSTEM_ALIASES = {"pypi": "python", "pip": "python", "node": "npm", "javascript": "npm"}
+
+
+def normalize_for(ecosystem: str, name: str) -> str:
+    """Normalize a package name with the rules of its own ecosystem."""
+    return normalize_npm_name(name) if ecosystem == "npm" else normalize_pkg_name(name)
+
+
 def get_git_output(args: list[str], cwd: str) -> str:
     """Run a git command and return stripped output."""
     try:
@@ -167,11 +189,37 @@ def get_git_output(args: list[str], cwd: str) -> str:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True
         )
         return res.stdout.strip()
     except Exception:
         return ""
+
+
+def parse_approvals(content: str) -> dict[str, dict]:
+    """Parse approvals text: ecosystem|name|justification|date|approver per line."""
+    approved = {}
+    for line in content.lstrip("\ufeff").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) < 2 or not parts[1]:
+            continue
+        ecosystem = parts[0].lower()
+        ecosystem = ECOSYSTEM_ALIASES.get(ecosystem, ecosystem)
+        norm_name = normalize_for(ecosystem, parts[1])
+        approved[f"{ecosystem}:{norm_name}"] = {
+            "ecosystem": ecosystem,
+            "name": parts[1],
+            "normalized": norm_name,
+            "justification": parts[2] if len(parts) > 2 else "",
+            "date": parts[3] if len(parts) > 3 else "",
+            "approver": parts[4] if len(parts) > 4 else ""
+        }
+    return approved
 
 
 def get_approved_dependencies(target_dir: str, approvals_file: str | None = None) -> dict[str, dict]:
@@ -180,46 +228,48 @@ def get_approved_dependencies(target_dir: str, approvals_file: str | None = None
         approvals_file = os.path.join(target_dir, ".ai", "deps-approved.txt")
     if not os.path.isfile(approvals_file):
         return {}
-
-    approved = {}
     with open(approvals_file, "r", encoding="utf-8-sig") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = [p.strip() for p in line.split("|")]
-            if len(parts) >= 2:
-                ecosystem = parts[0].lower()
-                raw_name = parts[1]
-                norm_name = normalize_pkg_name(raw_name)
-                justification = parts[2] if len(parts) > 2 else ""
-                date = parts[3] if len(parts) > 3 else ""
-                approver = parts[4] if len(parts) > 4 else ""
-                key = f"{ecosystem}:{norm_name}"
-                approved[key] = {
-                    "ecosystem": ecosystem,
-                    "name": raw_name,
-                    "normalized": norm_name,
-                    "justification": justification,
-                    "date": date,
-                    "approver": approver
-                }
-    return approved
+        return parse_approvals(f.read())
+
+
+def is_requirements_file(path: str) -> bool:
+    """Match requirements*.txt anywhere, and any .txt inside a requirements/ directory."""
+    parts = path.replace("\\", "/").split("/")
+    return parts[-1].endswith(".txt") and (
+        parts[-1].startswith("requirements") or (len(parts) > 1 and parts[-2] == "requirements"))
+
+
+def parse_requirement_name(spec: str) -> str | None:
+    """Return the normalized distribution name of one requirement (PEP 508, URL or VCS)."""
+    spec = spec.strip()
+    head = re.split(r"\s@\s|\s;", spec, maxsplit=1)[0]
+    if "://" in head:
+        egg = re.search(r"[#&]egg=([A-Za-z0-9_.\-]+)", spec)
+        if egg:
+            return normalize_pkg_name(egg.group(1))
+        tail = re.split(r"[?#]", head, maxsplit=1)[0].rstrip("/").split("/")[-1]
+        tail = re.sub(r"\.git$", "", tail.split("@")[0])
+        return normalize_pkg_name(tail) if tail else None
+    m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._\-]*)", spec)
+    return normalize_pkg_name(m.group(1)) if m else None
 
 
 def parse_requirements_txt(content: str) -> set[str]:
     """Extract package names from requirements.txt content."""
     pkgs = set()
-    if content.startswith("\ufeff"):
-        content = content[1:]
-    for line in content.splitlines():
-        line = re.sub(r"#.*$", "", line).strip()
-        if not line or line.startswith(("-r", "-f", "-i", "--")):
+    for line in content.lstrip("\ufeff").splitlines():
+        # A comment starts at the line start or after whitespace; '#egg=' is part of a URL.
+        line = re.sub(r"(^|\s)#.*$", "", line).strip()
+        editable = re.match(r"^(?:-e|--editable)[\s=]+(.+)$", line)
+        if editable:
+            line = editable.group(1).strip()
+            if "://" not in line:
+                continue
+        if not line or line.startswith(("-", ".", "/")):
             continue
-        # Extract package name before ==, >=, <=, ~=, !=, <, >, ;, @, [
-        m = re.match(r"^([a-zA-Z0-9_\-\.]+)", line)
-        if m:
-            pkgs.add(normalize_pkg_name(m.group(1)))
+        name = parse_requirement_name(line)
+        if name:
+            pkgs.add(name)
     return pkgs
 
 
@@ -234,27 +284,97 @@ def parse_package_json(content: str) -> tuple[set[str], str | None]:
             deps = data.get(field)
             if isinstance(deps, dict):
                 for k in deps.keys():
-                    pkgs.add(normalize_pkg_name(k))
+                    pkgs.add(normalize_npm_name(k))
         return pkgs, None
     except Exception as e:
         return set(), str(e)
 
 
-def parse_pyproject_toml(content: str) -> set[str]:
-    """Basic extraction of dependencies from pyproject.toml."""
-    pkgs = set()
-    if content.startswith("\ufeff"):
-        content = content[1:]
-    in_deps = False
-    for line in content.splitlines():
-        clean = line.strip()
-        if clean.startswith("["):
-            in_deps = "dependencies" in clean
+def _pyproject_tables(content: str) -> dict:
+    """Parse the dependency tables of pyproject.toml without tomllib (Python 3.9 and 3.10).
+
+    Covers the TOML shapes that declare dependencies: string arrays (single or multi-line)
+    and key/value tables. Returns {table_name: {key: [strings] or None}}.
+    """
+    tables: dict = {}
+    table, key, buffer = "", None, ""
+    for raw in content.splitlines():
+        # Strip comments that are outside quoted strings.
+        line = re.sub(r"""^((?:[^"'#]|"[^"]*"|'[^']*')*)#.*$""", r"\1", raw).strip()
+        if not line:
             continue
-        if in_deps or "dependencies" in clean:
-            m = re.search(r'["\']([a-zA-Z0-9_\-\.]+)(?:[<>=~!@;\s]|$)', clean)
-            if m:
-                pkgs.add(normalize_pkg_name(m.group(1)))
+        if key is None:
+            header = re.match(r"^\[+\s*([^\]]+?)\s*\]+$", line)
+            if header:
+                table = re.sub(r"[\"'\s]", "", header.group(1))
+                tables.setdefault(table, {})
+                continue
+            pair = re.match(r"""^["']?([A-Za-z0-9_.\-]+)["']?\s*=\s*(.*)$""", line)
+            if not pair:
+                continue
+            key, buffer = pair.group(1), pair.group(2)
+        else:
+            buffer += " " + line
+        bare = re.sub(r""""[^"]*"|'[^']*'""", "", buffer)
+        if bare.count("[") > bare.count("]"):
+            continue
+        # {include-group = "x"} entries refer to a group, not to a package.
+        strings = re.sub(r"\{[^{}]*\}", "", buffer) if buffer.startswith("[") else buffer
+        values = [x or y for x, y in re.findall(r""""([^"]*)"|'([^']*)'""", strings)]
+        tables.setdefault(table, {})[key] = values if buffer.startswith("[") else None
+        key = None
+    return tables
+
+
+def parse_pyproject_toml(content: str) -> set[str]:
+    """Extract dependencies from PEP 621, PEP 735, Poetry, uv and PDM tables."""
+    content = content.lstrip("\ufeff")
+    specs: list = []
+    poetry_names: set = set()
+    data = None
+    if tomllib is not None:
+        try:
+            data = tomllib.loads(content)
+        except Exception:
+            data = None
+
+    if data is not None:
+        def as_dict(value) -> dict:
+            return value if isinstance(value, dict) else {}
+
+        def add_list(value) -> None:
+            if isinstance(value, list):
+                specs.extend(v for v in value if isinstance(v, str))
+
+        project, tool = as_dict(data.get("project")), as_dict(data.get("tool"))
+        add_list(project.get("dependencies"))
+        groups = [project.get("optional-dependencies"), data.get("dependency-groups"),
+                  as_dict(tool.get("pdm")).get("dev-dependencies")]
+        for group in groups:
+            for value in as_dict(group).values():
+                add_list(value)
+        add_list(as_dict(tool.get("uv")).get("dev-dependencies"))
+        poetry = as_dict(tool.get("poetry"))
+        poetry_names.update(as_dict(poetry.get("dependencies")))
+        poetry_names.update(as_dict(poetry.get("dev-dependencies")))
+        for group in as_dict(poetry.get("group")).values():
+            poetry_names.update(as_dict(as_dict(group).get("dependencies")))
+    else:
+        for table, entries in _pyproject_tables(content).items():
+            if re.match(r"^tool\.poetry\.(dependencies|dev-dependencies|group\..+\.dependencies)$", table):
+                poetry_names.update(entries)
+                continue
+            sub = re.match(r"^tool\.poetry\.(?:group\..+\.)?(?:dev-)?dependencies\.([^.]+)$", table)
+            if sub:
+                poetry_names.add(sub.group(1))
+            for key, values in entries.items():
+                if (table == "project" and (key == "dependencies" or key.startswith("optional-dependencies."))) \
+                        or (table == "tool.uv" and key == "dev-dependencies") \
+                        or table in ("project.optional-dependencies", "dependency-groups", "tool.pdm.dev-dependencies"):
+                    specs.extend(values or [])
+
+    pkgs = {name for name in (parse_requirement_name(spec) for spec in specs) if name}
+    pkgs.update(normalize_pkg_name(name) for name in poetry_names if name.lower() != "python")
     return pkgs
 
 
@@ -277,7 +397,7 @@ def get_manifest_deps_from_tree(target_dir: str) -> dict[str, set[str]]:
                             deps["npm"].update(pkgs)
                 except Exception as e:
                     sys.stderr.write(f"Warning: could not read {path}: {e}\n")
-            elif f.startswith("requirements") and f.endswith(".txt"):
+            elif is_requirements_file(path):
                 try:
                     with open(path, "r", encoding="utf-8-sig") as rf:
                         deps["python"].update(parse_requirements_txt(rf.read()))
@@ -293,35 +413,22 @@ def get_manifest_deps_from_tree(target_dir: str) -> dict[str, set[str]]:
 
 
 def get_manifest_deps_from_git_ref(target_dir: str, ref: str) -> dict[str, set[str]]:
-    """Scan git ref (e.g. HEAD) for declared dependencies."""
+    """Scan a git ref (e.g. HEAD), or the staged index when ref is "", for declared dependencies."""
     deps: dict[str, set[str]] = {"python": set(), "npm": set()}
-    try:
-        ls_tree = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", ref],
-            cwd=target_dir,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False
-        )
-        if ls_tree.returncode != 0:
-            return deps
-        for line in ls_tree.stdout.splitlines():
-            path = line.strip()
-            fname = os.path.basename(path)
-            if fname == "package.json":
-                content = get_git_output(["show", f"{ref}:{path}"], target_dir)
-                pkgs, err = parse_package_json(content)
-                if not err:
-                    deps["npm"].update(pkgs)
-            elif fname.startswith("requirements") and fname.endswith(".txt"):
-                content = get_git_output(["show", f"{ref}:{path}"], target_dir)
-                deps["python"].update(parse_requirements_txt(content))
-            elif fname == "pyproject.toml":
-                content = get_git_output(["show", f"{ref}:{path}"], target_dir)
-                deps["python"].update(parse_pyproject_toml(content))
-    except Exception:
-        pass
+    listing = ["ls-tree", "-r", "-z", "--name-only", "--full-tree", ref] if ref else ["ls-files", "-z", "--cached"]
+    for path in get_git_output(listing, target_dir).split("\0"):
+        if not path or "node_modules" in path.split("/"):
+            continue
+        fname = path.rsplit("/", 1)[-1]
+        if fname == "package.json":
+            pkgs, err = parse_package_json(get_git_output(["show", f"{ref}:{path}"], target_dir))
+            if err:
+                sys.stderr.write(f"Warning: malformed package.json at {ref or 'index'}:{path}: {err}\n")
+            deps["npm"].update(pkgs)
+        elif is_requirements_file(path):
+            deps["python"].update(parse_requirements_txt(get_git_output(["show", f"{ref}:{path}"], target_dir)))
+        elif fname == "pyproject.toml":
+            deps["python"].update(parse_pyproject_toml(get_git_output(["show", f"{ref}:{path}"], target_dir)))
     return deps
 
 
@@ -393,8 +500,11 @@ def cmd_deps(args: argparse.Namespace) -> int:
     approvals_policy = vconf.get("approvals_changed", "warn").lower()
     approvals_changed = is_approvals_file_modified(target_dir, approvals_path)
 
-    # Current tree / staged dependencies
-    current_deps = get_manifest_deps_from_tree(target_dir)
+    # The commit hook audits the index, because that is what gets committed.
+    if args.staged:
+        current_deps = get_manifest_deps_from_git_ref(target_dir, "")
+    else:
+        current_deps = get_manifest_deps_from_tree(target_dir)
 
     # HEAD dependencies
     head_deps = get_manifest_deps_from_git_ref(target_dir, "HEAD")
@@ -445,6 +555,115 @@ def cmd_deps(args: argparse.Namespace) -> int:
             print("[AI-OS Verifier] ✅ All newly added dependencies are approved.")
 
     return 1 if has_error else 0
+
+
+INSTALL_VERBS = {
+    "npm": ("npm", {"install", "i", "add", "in", "ins", "isntall"}),
+    "pnpm": ("npm", {"add", "install", "i"}),
+    "yarn": ("npm", {"add"}),
+    "bun": ("npm", {"add", "install", "i", "a"}),
+    "pip": ("python", {"install"}),
+    "pip3": ("python", {"install"}),
+    "uv": ("python", {"add"}),
+    "poetry": ("python", {"add"}),
+    "pdm": ("python", {"add"}),
+    "pipx": ("python", {"install"}),
+}
+# Options that consume the next token, so that token is not a package name.
+INSTALL_VALUE_OPTIONS = {
+    "-r", "--requirement", "-c", "--constraint", "-t", "--target", "-i", "--index-url",
+    "--extra-index-url", "-f", "--find-links", "--prefix", "--root", "--registry", "-C", "--dir",
+    "--cwd", "--filter", "-w", "--workspace", "--group", "-G", "--python", "--extra", "--tag",
+    "--project", "--directory", "--index", "--source", "--optional", "--loglevel", "--cache",
+}
+
+
+def parse_install_packages(command: str) -> list[tuple[str, str]]:
+    """Best-effort list of (ecosystem, package) that a shell command would install by name."""
+    found = []
+    for segment in re.split(r"&&|\|\||[;|\n&()`]", command):
+        try:
+            tokens = shlex.split(segment, comments=True)
+        except ValueError:
+            tokens = segment.replace('"', " ").replace("'", " ").split()
+        # Drop wrappers and VAR=value prefixes in front of the real command.
+        while tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0])
+                          or tokens[0] in ("sudo", "env", "command", "time", "exec", "$", "nohup")
+                          or tokens[0].startswith("-")):
+            tokens.pop(0)
+        if not tokens:
+            continue
+        # "bash -c '<command>'" style nesting.
+        if os.path.basename(tokens[0]) in ("bash", "sh", "zsh") and len(tokens) > 2 and tokens[1].endswith("c"):
+            found.extend(parse_install_packages(tokens[2]))
+            continue
+        tool = re.sub(r"\.(exe|cmd)$", "", re.split(r"[\\/]", tokens[0])[-1].lower())
+        rest = tokens[1:]
+        if re.match(r"^(python[0-9.]*|py)$", tool) and rest[:2] == ["-m", "pip"]:
+            tool, rest = "pip", rest[2:]
+        elif tool == "uv" and rest[:1] == ["pip"]:
+            tool, rest = "pip", rest[1:]
+        elif re.match(r"^pip[0-9.]+$", tool):
+            tool = "pip"
+        if tool not in INSTALL_VERBS:
+            continue
+        ecosystem, verbs = INSTALL_VERBS[tool]
+        verb_index, skip = None, False
+        for index, token in enumerate(rest):
+            if skip:
+                skip = False
+            elif token.startswith("-"):
+                skip = token in INSTALL_VALUE_OPTIONS
+            else:
+                verb_index = index
+                break
+        if verb_index is None or rest[verb_index].lower() not in verbs:
+            continue
+        skip = False
+        for token in rest[verb_index + 1:]:
+            if skip:
+                skip = False
+                continue
+            if re.match(r"^[0-9]*[<>]", token):
+                break
+            if token.startswith("-"):
+                skip = token in INSTALL_VALUE_OPTIONS
+                continue
+            if token.startswith((".", "/", "~", "$", "file:")) or re.match(r"^[A-Za-z]:[\\/]", token):
+                continue
+            if ecosystem == "npm":
+                alias = re.match(r"^.+@npm:(.+)$", token)
+                spec = alias.group(1) if alias else token
+                m = re.match(r"^(@[^/@\s]+/[^@\s]+|[^@\s]+)", spec)
+                name = normalize_npm_name(m.group(1)) if m else None
+            else:
+                name = parse_requirement_name(token)
+            if name:
+                found.append((ecosystem, name))
+    return found
+
+
+def cmd_check_command(args: argparse.Namespace) -> int:
+    """Subcommand: check-command - flag unapproved packages in an install command (stdin).
+
+    The command text is only parsed, never executed. This is a best-effort early warning;
+    the commit and pull request gates remain the enforcement points.
+    """
+    target_dir = os.path.abspath(args.target)
+    if load_verify_config(target_dir).get("install_commands", "block").lower() == "off":
+        return 0
+    packages = parse_install_packages(sys.stdin.read())
+    if not packages:
+        return 0
+    approved = get_approved_dependencies(target_dir)
+    declared = get_manifest_deps_from_git_ref(target_dir, "HEAD")
+    blocked = sorted({f"{eco}:{name}" for eco, name in packages
+                      if f"{eco}:{name}" not in approved and name not in declared[eco]})
+    if not blocked:
+        return 0
+    print("Unapproved package install: " + ", ".join(blocked)
+          + ". Ask a human to verify each package exists and is wanted, then add it to .ai/deps-approved.txt.")
+    return 1
 
 
 def get_import_aliases(target_dir: str, custom_file: str | None = None) -> dict[str, str]:
@@ -748,7 +967,7 @@ def cmd_imports(args: argparse.Namespace) -> int:
         elif fname.endswith((".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")):
             imported = extract_js_imports(path, js_path_prefixes)
             for pkg in imported:
-                norm_pkg = normalize_pkg_name(pkg)
+                norm_pkg = normalize_npm_name(pkg)
                 underscore_pkg = pkg.replace("-", "_")
                 # Check 1: Node builtins
                 if pkg in NODE_BUILTINS or underscore_pkg in NODE_BUILTINS or norm_pkg in NODE_BUILTINS or pkg.startswith("node:"):
@@ -1095,7 +1314,12 @@ def main() -> int:
     deps_p = subparsers.add_parser("deps", help="Audit manifest dependencies against .ai/deps-approved.txt")
     deps_p.add_argument("--target", default=".", help="Target repository directory")
     deps_p.add_argument("--approvals", default=None, help="Path to custom approvals file")
+    deps_p.add_argument("--staged", action="store_true", help="Audit the staged index instead of the working tree")
     deps_p.add_argument("--json", action="store_true", help="Output JSON result")
+
+    # check-command
+    cmd_p = subparsers.add_parser("check-command", help="Flag unapproved packages in an install command read from stdin")
+    cmd_p.add_argument("--target", default=".", help="Target repository directory")
 
     # imports
     imp_p = subparsers.add_parser("imports", help="Static check of imported packages")
@@ -1128,6 +1352,8 @@ def main() -> int:
 
     if args.subcommand == "deps":
         return cmd_deps(args)
+    elif args.subcommand == "check-command":
+        return cmd_check_command(args)
     elif args.subcommand == "imports":
         return cmd_imports(args)
     elif args.subcommand == "registry-check":

@@ -117,7 +117,8 @@ for rel_path, up_hash in upstream_manifest.get('files', {}).items():
                     # Write .ai-os-new candidate for user inspection
                     new_candidate = dst_file + '.ai-os-update'
                     shutil.copy2(src_file, new_candidate)
-                new_target_files[rel_path] = current_hash
+                # Not recorded: a recorded hash would mark the customized file as
+                # unmodified, and the next upgrade would overwrite it.
 
 if not dry_run:
     # Update target manifest

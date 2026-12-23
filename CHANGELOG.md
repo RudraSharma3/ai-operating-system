@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Command line (`scripts/ai_os.py`)**: `scan` (read-only repository audit with text, JSON and HTML reports, optional git history search), `ci` (pull request gate), `uninstall`, `wire-hooks`, plus `install`, `upgrade` and `doctor`. Standard library only, no network calls.
+- **Pull request gate (`.github/workflows/ai-os-gate.yml`)**: installed into projects. Reads policy, approvals, allowlist and the gate script from the base commit, so a pull request cannot relax its own rules.
+- **Install-command check**: the optional Claude Code hook denies installs of packages that are neither approved nor declared. Disable with `install_commands=off` in `.ai/verify.conf`.
+- **10 agent skills (`skills/`)**: installed to `.claude/skills/` and `.agents/skills/`.
+- **Secret patterns**: PKCS#8, encrypted and PGP private keys, GitLab, npm, Hugging Face, SendGrid and Slack webhook.
+- **Docs**: `docs/comparison.md` and `docs/client-handover.md`. README rewritten.
+
+### Changed
+- Doctor check 6 fails when `core.hooksPath` is set but its pre-commit never runs the guard. It used to pass.
+- Doctor check 6 passes when the guard is chained into an existing `.git/hooks/pre-commit`.
+- Governance edits blocked by the Claude Code hook now include the policy, allowlist and pattern files, `.ai-os/scripts/`, `.claude/hooks/` and `.claude/settings.json`.
+
 ### Fixed
+- **Dependency gate bypasses**: unversioned and same-line `pyproject.toml` dependencies, Poetry, uv, PDM and dependency-group tables, VCS and URL requirements, and `requirements/*.txt` were not audited.
+- **npm name confusion**: approving `lodash.merge` also approved `lodash-merge`. npm names are now compared exactly.
+- **Index audit**: the commit hook read the working tree, so a staged dependency reverted on disk was committed unaudited.
+- **Client hooks disabled**: installing set `core.hooksPath` and silently stopped existing `.git/hooks`. They are now kept and chained, as are husky 9 and non-shell hooks. The guard runs first, so an early `exit 0` cannot skip it.
+- **Settings overwritten**: `--with-claude-hooks` replaced `.claude/settings.json`. It is now merged, with a backup.
+- **Second upgrade overwrote customized files**: upgrade recorded the customized hash as shipped (Bash and PowerShell).
+- Installing into a git worktree left the guard unarmed. File names with spaces broke the import check.
+- `install.ps1` and `init-project.ps1` skipped dotfiles on macOS and Linux.
+- The documented `pypi|name` approval format was never matched. It is now an alias of `python`.
+- The installed `AGENTS.md` pointed to `scripts/ai-os-run` instead of `.ai-os/scripts/ai-os-run`.
+- `ai_os_verify.py` crashed on Python 3.9, the documented minimum and the version macOS ships, because of 3.10-only annotations.
+- A registry test used a fixed date and failed once that date was over 14 days old.
 - **Dependabot Cooldown Table (Doctor Check 24)**: `docs/dependabot-cooldown-keys.json` now lists all 34 documented `package-ecosystem` values. Added `apm`; replaced `hex` with `mix` and `nix-flakes` with `nix`. Previously the check warned on those valid values and passed `hex` and `nix-flakes`, which are not valid YAML values.
 
 ## [2.5.0] - 2026-10-29

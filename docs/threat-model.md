@@ -51,6 +51,12 @@ flowchart TD
 6. **Strict Dependency & Action Pinning (`.github/workflows/*.yml`, `mcp.json`)**:
    - *Defends against*: Upstream mutable tag hijacking and unvetted MCP releases.
 
+7. **Pull Request Gate (`scripts/ai_os.py ci`, `ai-os-gate.yml`)**:
+   - *Defends against*: Commits made with `--no-verify`, or from machines without the hook. Policy, approvals and the gate script come from the base commit.
+   - *Does not defend against*: A pull request that edits the workflow file itself, because GitHub runs the pull request's version. CODEOWNERS on `.github/workflows/` with required code-owner review covers that. It blocks a merge only when it is a required status check.
+8. **Install-Command Check (optional `PreToolUse` hook)**:
+   - *Defends against*: An agent installing an unapproved package, whose install scripts would run before any commit check. Best effort, like every shell-text heuristic here.
+
 ---
 
 ## 4. Honest Operational Limits

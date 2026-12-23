@@ -10,7 +10,7 @@ export CLAUDE_PROJECT_DIR="$PROJECT_DIR"
 
 if command -v python3 >/dev/null 2>&1; then
     python3 -c '
-import sys, os, json, re
+import sys, os, json, re, subprocess
 
 try:
     data = json.load(sys.stdin)
@@ -30,7 +30,7 @@ if tool_name in write_tools:
     target_path = str(target_path).replace("\\", "/").strip()
     
     # Check if target is a governance path or dependency approvals file
-    is_governance = bool(re.search(r"(^|/)(AGENTS\.md|\.ai/rules/.*|\.githooks/.*|scripts/.*|\.ai/deps-approved\.txt)$", target_path))
+    is_governance = bool(re.search(r"(^|/)(AGENTS\.md|\.ai/rules/.*|\.githooks/.*|scripts/.*|\.ai/(deps-approved|secret-allowlist|secret-patterns)\.txt|\.ai/verify\.conf|\.ai-os/scripts/.*|\.claude/(hooks/.*|settings\.json)|\.github/workflows/ai-os-gate\.yml)$", target_path))
     if is_governance:
         allow_override = os.environ.get("AI_OS_ALLOW_GOVERNANCE_EDIT") == "1"
         if not allow_override:
@@ -94,6 +94,26 @@ if tool_name in shell_tools:
             print(json.dumps(decision, indent=2))
             sys.exit(0)
 
+    # Check 4: Package installs that no human approved. Install scripts run at install time,
+    # so the commit gate would be too late. The command text is parsed, never executed.
+    root = os.environ.get("CLAUDE_PROJECT_DIR", ".")
+    for rel in (".ai-os/scripts/ai_os_verify.py", "scripts/ai_os_verify.py"):
+        verifier = os.path.join(root, rel)
+        if not os.path.isfile(verifier):
+            continue
+        try:
+            res = subprocess.run([sys.executable, verifier, "check-command", "--target", root],
+                                 input=cmd, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        except Exception:
+            break
+        if res.returncode == 1 and res.stdout.startswith("Unapproved package install"):
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": res.stdout.strip()
+            }}, indent=2))
+        break
+
 sys.exit(0)
 '
 else
@@ -113,7 +133,7 @@ else
     TOOL_RE='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z]+)"'
     TOOL=""
     [[ "$INPUT_JSON" =~ $TOOL_RE ]] && TOOL="${BASH_REMATCH[1]}"
-    GOV_PATH_RE='"(file_path|notebook_path|path)"[[:space:]]*:[[:space:]]*"([^"]*/)?(AGENTS\.md|\.ai/rules/[^"]*|\.githooks/[^"]*|scripts/[^"]*|\.ai/deps-approved\.txt)"'
+    GOV_PATH_RE='"(file_path|notebook_path|path)"[[:space:]]*:[[:space:]]*"([^"]*/)?(AGENTS\.md|\.ai/rules/[^"]*|\.githooks/[^"]*|scripts/[^"]*|\.ai/(deps-approved|secret-allowlist|secret-patterns)\.txt|\.ai/verify\.conf|\.ai-os/scripts/[^"]*|\.claude/(hooks/[^"]*|settings\.json)|\.github/workflows/ai-os-gate\.yml)"'
     if [[ "$TOOL" =~ ^(Write|Edit|NotebookEdit)$ ]] && [[ "$INPUT_JSON" =~ $GOV_PATH_RE ]]; then
         [ "${AI_OS_ALLOW_GOVERNANCE_EDIT:-0}" = "1" ] || deny "Direct edits to AI-OS governance files (AGENTS.md, .ai/rules/, .githooks/, scripts/, .ai/deps-approved.txt) are blocked. Set AI_OS_ALLOW_GOVERNANCE_EDIT=1 to allow."
     fi

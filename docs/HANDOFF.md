@@ -1,6 +1,6 @@
 # AI-OS Handoff
 
-State as of 2026-11-06. Verify this before relying on it: run the commands in section 6 and compare.
+State as of 2026-11-06, with the unreleased work of 2026-12-23 listed in section 3. Verify this before relying on it: run the commands in section 6 and compare.
 
 ## 1. What AI-OS Is
 
@@ -19,6 +19,9 @@ The safety tooling is tested. Its effect on live agent outcomes is **unmeasured*
 | Learning loop | `.ai/proposals/`, `scripts/sync-rules.sh`, `scripts/approve-proposal.sh` | Gated rule promotion with a human step |
 | Pre-commit guard | `.githooks/pre-commit` | Secret scan, dependency audit, import check |
 | Verifier | `scripts/ai_os_verify.py` | `deps`, `imports`, `run`, `evidence`; `--online` only in registry checks |
+| CLI | `scripts/ai_os.py` | `scan`, `ci`, `uninstall`, `wire-hooks`; both installers call `wire-hooks` |
+| Pull request gate | `.github/workflows/ai-os-gate.yml` | Server-side repeat of the commit checks, with policy from the base commit |
+| Skills | `skills/` | Source for `.claude/skills` and `.agents/skills` in the template |
 | Approvals | `.ai/deps-approved.txt` | Human-approved dependencies; the tool never writes it |
 | Evidence ledger | `.ai/evidence/` | Local, gitignored, agent-writable run records |
 | Claude Code hooks | `.ai-os/optional/claude-hooks/` | Opt-in deny rules; the shell check is best-effort |
@@ -36,6 +39,8 @@ Threat model: `docs/threat-model.md`. Sources: `docs/sources.md`. Local hooks ca
 - **Last full local suite**: commit `b8d88b0`, Windows 11, all 13 commands exit 0.
 - **Branch protection on main**: strict; required checks are Linux, macOS, and Windows Verification; 1 code-owner review; stale reviews dismissed; `enforce_admins` false; no force pushes or deletions.
 - **Hook overhead**: +0.7350s median with 50 staged files, Windows 11. Linux and macOS are not measured.
+
+- **Unreleased (2026-12-23)**: CLI with `scan`, `ci` and `uninstall`, pull request gate workflow, 10 skills, and fixes for dependency-gate bypasses and installer data loss. See `[Unreleased]` in the CHANGELOG. `VERSION` is unchanged; releasing needs the owner's instruction.
 
 ## 4. Rules For Agents Working Here
 
@@ -101,5 +106,5 @@ bash evals/run_task.sh --task all --negative --expect-fail
 Do not start these without the owner's go-ahead.
 
 - Live effectiveness comparison with versus without AI-OS, using a headless agent CLI, only inside a container or VM per `evals/README.md`, with credentials stripped.
-- CI enforcement of `ai_os_verify.py evidence --require` and a PR-level dependency-approval check.
+- CI enforcement of `ai_os_verify.py evidence --require`. (The PR-level dependency check is done: `ai_os.py ci`.)
 - Usage monitoring for organizations and PRD-to-app generation are deferred: market feedback said both are crowded and evidence of real need is thin. Real users and customer discovery come first.

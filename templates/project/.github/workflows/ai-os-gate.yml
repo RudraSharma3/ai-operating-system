@@ -1,0 +1,41 @@
+# AI-OS pull request gate: secrets, new dependencies, imports and guardrail changes.
+# Make "AI-OS gate" a required status check in branch protection to enforce it.
+name: AI-OS gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: AI-OS gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Prefer the gate from the base branch, so a pull request cannot edit its own judge.
+          for dir in .ai-os/scripts scripts; do
+            if git cat-file -e "$BASE_SHA:$dir/ai_os.py" 2>/dev/null; then
+              mkdir -p "$RUNNER_TEMP/ai-os"
+              git archive "$BASE_SHA" "$dir" | tar -x -C "$RUNNER_TEMP/ai-os"
+              exec python3 "$RUNNER_TEMP/ai-os/$dir/ai_os.py" ci --base "$BASE_SHA"
+            fi
+          done
+          for dir in .ai-os/scripts scripts; do
+            if [ -f "$dir/ai_os.py" ]; then
+              exec python3 "$dir/ai_os.py" ci --base "$BASE_SHA"
+            fi
+          done
+          echo "::error::AI-OS gate script not found"
+          exit 1

@@ -8,3 +8,8 @@ AGENTS.md @RudraSharma3
 scripts/ @RudraSharma3
 .github/workflows/ @RudraSharma3
 .ai/deps-approved.txt @RudraSharma3
+.ai/verify.conf @RudraSharma3
+.ai/secret-allowlist.txt @RudraSharma3
+.ai/secret-patterns.txt @RudraSharma3
+.ai-os/scripts/ @RudraSharma3
+.claude/ @RudraSharma3

@@ -17,7 +17,8 @@ This directory contains optional lifecycle hooks for Anthropic's **Claude Code**
    - Appends an automatic checkpoint timestamp into `docs/task-state.md` to prevent agent state loss across compaction.
 3. **`PreToolUse` (`pre-tool-use.sh` / `.ps1`)**:
    - Fires before tool calls (`Write`, `Edit`, `Bash`, `PowerShell`).
-   - Blocks unauthorized direct edits to governance files (`AGENTS.md`, `.ai/rules/`, `.githooks/`, `scripts/`) unless `AI_OS_ALLOW_GOVERNANCE_EDIT=1` is explicitly set in the environment.
+   - Blocks unauthorized direct edits to governance files (`AGENTS.md`, `.ai/rules/`, `.githooks/`, `scripts/`, the approval, allowlist and policy files in `.ai/`, `.ai-os/scripts/`, `.claude/hooks/`, `.claude/settings.json`) unless `AI_OS_ALLOW_GOVERNANCE_EDIT=1` is explicitly set in the environment.
+   - Blocks installs of packages that are neither approved in `.ai/deps-approved.txt` nor already declared (`npm install x`, `pip install x`, `uv add x` and similar). Best effort: it parses the command text, so an obfuscated command can get past it. Set `install_commands=off` in `.ai/verify.conf` to disable.
    - Blocks destructive / subversive git operations (`git commit --no-verify`, `git push --force`).
 
 ## Installation
@@ -29,4 +30,4 @@ bash scripts/install.sh --with-claude-hooks .
 # PowerShell
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1 -WithClaudeHooks -Target .
 ```
-This copies the hook scripts to `.claude/hooks/` and provisions `.claude/settings.json`.
+This copies the hook scripts to `.claude/hooks/` and adds the hook entries to `.claude/settings.json`. Existing settings are kept, and the original is saved as `settings.json.before-ai-os`.

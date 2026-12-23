@@ -48,7 +48,7 @@ Before taking action, review:
 - New dependencies need a human-approved line in .ai/deps-approved.txt; never edit that file yourself.
 - Cite file:line for claims about existing code.
 - For unfamiliar APIs, read installed source or docs; never guess signatures.
-- Run tests via scripts/ai-os-run; mark a task done only with a matching evidence record.
+- Run tests via .ai-os/scripts/ai-os-run; mark a task done only with a matching evidence record.
 Details: .ai-os/playbooks/hallucination-guard.md
 
 ---

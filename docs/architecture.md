@@ -17,6 +17,9 @@ The AI Operating System provides a versioned, portable, and provider-agnostic op
 - **Orchestration**: `playbooks/multi-agent-orchestration.md` (Manager-Worker MCP) and `playbooks/stochastic-consensus.md` (Multi-Persona Consensus).
 - **Prompt Refinement**: `playbooks/prompt-refinement.md` (Messy-to-Professional Spec Translator).
 - **Visual Graph**: `docs/graph.md` (Dependency wiring and blast radius analysis).
+- **Command Line**: `scripts/ai_os.py` (`scan`, `ci`, `uninstall`, `wire-hooks`), built on the parsers in `scripts/ai_os_verify.py`.
+- **Pull Request Gate**: `.github/workflows/ai-os-gate.yml` runs `ai_os.py ci` with policy read from the base commit.
+- **Skills**: `skills/` is the source; `build-templates` copies it to `.claude/skills/` and `.agents/skills/` in the template.
 - **Tooling Suite**: `scripts/init-project.ps1`, `scripts/sync-rules.ps1`, `scripts/doctor.ps1`.
 
 ## 4. Security & Trust Boundaries

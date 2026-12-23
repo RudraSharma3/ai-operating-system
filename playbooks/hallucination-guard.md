@@ -40,9 +40,10 @@ Autonomous agents must **never** add dependencies without human authorization.
    ```text
    ecosystem|package_name|justification|YYYY-MM-DD|approver
    ```
-   *Example*: `pypi|pydantic|Data validation for API models|2026-10-29|@lead-maintainer`
+   *Example*: `python|pydantic|Data validation for API models|2026-10-29|@lead-maintainer`
 3. Pre-commit hooks run `scripts/ai_os_verify.py deps` against staged changes. Any manifest addition missing from `.ai/deps-approved.txt` blocks the commit.
-4. `.ai/deps-approved.txt` is protected in `.github/CODEOWNERS` and guarded by Claude Code tool hooks.
+4. The pull request gate (`ai_os.py ci`, workflow `ai-os-gate.yml`) repeats the check on the server and compares against the approvals on the base branch.
+5. `.ai/deps-approved.txt` is protected in `.github/CODEOWNERS` and guarded by Claude Code tool hooks.
 
 ### 3.2 Verifying Import Resolution
 1. Run static import analysis locally:
@@ -81,7 +82,7 @@ Autonomous agents must **never** add dependencies without human authorization.
 ## 4. Known Limitations & Trust Boundaries
 
 1. **Manifest Support**:
-   - Supported manifests: `package.json`, `requirements*.txt`, `pyproject.toml`.
+   - Supported manifests: `package.json`, `requirements*.txt`, `requirements/*.txt`, `pyproject.toml` (PEP 621, dependency groups, Poetry, uv, PDM).
    - Other languages (e.g., Cargo, Go, Bundler) require manual extension of parser logic.
 2. **Dynamic Imports**:
    - Runtime dynamic imports (such as Python `importlib.import_module(...)` or JavaScript dynamic `require(variable)`) cannot be statically resolved.

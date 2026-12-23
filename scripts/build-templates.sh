@@ -64,17 +64,25 @@ cp "$ROOT_DIR/.ai/secret-allowlist.txt" "$TARGET_DIR/.ai/secret-allowlist.txt"
 cp "$ROOT_DIR/.githooks/pre-commit" "$TARGET_DIR/.githooks/pre-commit"
 chmod +x "$TARGET_DIR/.githooks/pre-commit"
 cp "$ROOT_DIR/scripts/ai_os_verify.py" "$TARGET_DIR/.ai-os/scripts/ai_os_verify.py"
+cp "$ROOT_DIR/scripts/ai_os.py" "$TARGET_DIR/.ai-os/scripts/ai_os.py"
 cp "$ROOT_DIR/scripts/ai-os-verify.sh" "$TARGET_DIR/.ai-os/scripts/ai-os-verify.sh"
 cp "$ROOT_DIR/scripts/ai-os-verify.ps1" "$TARGET_DIR/.ai-os/scripts/ai-os-verify.ps1"
 cp "$ROOT_DIR/scripts/ai-os-run" "$TARGET_DIR/.ai-os/scripts/ai-os-run"
 cp "$ROOT_DIR/scripts/ai-os-run.ps1" "$TARGET_DIR/.ai-os/scripts/ai-os-run.ps1"
-chmod +x "$TARGET_DIR/.ai-os/scripts/"*
+chmod +x "$TARGET_DIR/.ai-os/scripts/ai-os-run" "$TARGET_DIR/.ai-os/scripts/ai-os-verify.sh"
 
 # 3. Sync Git and provider configurations
 cp "$ROOT_DIR/.gitattributes" "$TARGET_DIR/.gitattributes"
 mkdir -p "$TARGET_DIR/.cursor/rules"
 cp "$ROOT_DIR/.cursor/rules/agents.mdc" "$TARGET_DIR/.cursor/rules/agents.mdc"
-mkdir -p "$TARGET_DIR/.github"
+mkdir -p "$TARGET_DIR/.github/workflows"
+cp "$ROOT_DIR/.github/workflows/ai-os-gate.yml" "$TARGET_DIR/.github/workflows/ai-os-gate.yml"
+# Claude Code reads .claude/skills; tools that follow the shared convention read .agents/skills
+for skills_dir in ".claude/skills" ".agents/skills"; do
+    rm -rf "${TARGET_DIR:?}/$skills_dir"
+    mkdir -p "$TARGET_DIR/$skills_dir"
+    cp -r "$ROOT_DIR/skills/"* "$TARGET_DIR/$skills_dir/"
+done
 cp "$ROOT_DIR/.github/copilot-instructions.md" "$TARGET_DIR/.github/copilot-instructions.md"
 sed -E 's/ @[a-zA-Z0-9_\-]+//g' "$ROOT_DIR/.github/CODEOWNERS" > "$TARGET_DIR/.github/CODEOWNERS"
 
