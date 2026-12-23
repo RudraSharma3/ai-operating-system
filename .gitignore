@@ -13,3 +13,4 @@ Thumbs.db
 scratch/
 .ai/private-names.txt
 .ai/evidence/
+__pycache__/

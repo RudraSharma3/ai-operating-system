@@ -12,7 +12,7 @@ PATTERNS_FILE="$REPO_ROOT/.ai/secret-patterns.txt"
 
 # --- 1. Check for Staged Environment (.env) Files ---
 # Block .env at any depth, but allow .env.example, .env.sample, .env.template, .env.dist
-STAGED_FILES=$(git diff --cached --name-only)
+STAGED_FILES=$(git -c core.quotePath=false diff --cached --name-only)
 BLOCKED_ENV_FILES=""
 
 if [ -n "$STAGED_FILES" ]; then
@@ -277,11 +277,11 @@ if [ -f "$VERIFIER_SCRIPT" ] && { [ "$CONF_DEPS" != "off" ] || [ "$CONF_IMPORTS"
     else
         # Check staged manifests for deps verification
         STAGED_MANIFESTS=""
-        STAGED_SOURCES=""
+        STAGED_SOURCES=()
         while IFS= read -r sfile; do
             [ -z "$sfile" ] && continue
             bname="${sfile##*/}"
-            if [[ "$bname" =~ ^(package\.json|pyproject\.toml)$ ]] || [[ "$bname" =~ ^requirements.*\.txt$ ]]; then
+            if [[ "$bname" =~ ^(package\.json|pyproject\.toml)$ ]] || [[ "$bname" =~ ^requirements.*\.txt$ ]] || [[ "$sfile" =~ (^|/)requirements/[^/]+\.txt$ ]]; then
                 STAGED_MANIFESTS="1"
             fi
             # A staged approvals file must run the audit too, so approvals_changed applies to self-approval commits.
@@ -289,13 +289,13 @@ if [ -f "$VERIFIER_SCRIPT" ] && { [ "$CONF_DEPS" != "off" ] || [ "$CONF_IMPORTS"
                 STAGED_MANIFESTS="1"
             fi
             if [[ "$sfile" =~ \.(py|js|jsx|ts|tsx|mjs|cjs)$ ]]; then
-                STAGED_SOURCES="${STAGED_SOURCES} $sfile"
+                [ -f "$REPO_ROOT/$sfile" ] && STAGED_SOURCES+=("$REPO_ROOT/$sfile")
             fi
         done <<< "$STAGED_FILES"
 
         if [ -n "$STAGED_MANIFESTS" ] && [ "$CONF_DEPS" != "off" ]; then
             echo "🔍 [AI-OS Verifier] Auditing newly added dependencies against .ai/deps-approved.txt..."
-            if ! "$PY_BIN" "$VERIFIER_SCRIPT" deps --target "$REPO_ROOT"; then
+            if ! "$PY_BIN" "$VERIFIER_SCRIPT" deps --staged --target "$REPO_ROOT"; then
                 if [ "$CONF_DEPS" = "block" ]; then
                     exit 1
                 else
@@ -304,10 +304,9 @@ if [ -f "$VERIFIER_SCRIPT" ] && { [ "$CONF_DEPS" != "off" ] || [ "$CONF_IMPORTS"
             fi
         fi
 
-        if [ -n "$STAGED_SOURCES" ] && [ "$CONF_IMPORTS" != "off" ]; then
+        if [ "${#STAGED_SOURCES[@]}" -gt 0 ] && [ "$CONF_IMPORTS" != "off" ]; then
             echo "🔍 [AI-OS Verifier] Checking static imports on staged source files..."
-            # shellcheck disable=SC2086
-            if ! "$PY_BIN" "$VERIFIER_SCRIPT" imports --target "$REPO_ROOT" --files $STAGED_SOURCES; then
+            if ! "$PY_BIN" "$VERIFIER_SCRIPT" imports --target "$REPO_ROOT" --files "${STAGED_SOURCES[@]}"; then
                 if [ "$CONF_IMPORTS" = "block" ]; then
                     echo "❌ [AI-OS Verifier BLOCKED COMMIT]: Undeclared imports detected!" >&2
                     exit 1

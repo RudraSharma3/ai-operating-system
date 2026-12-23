@@ -48,7 +48,7 @@ if (Test-Path $ProjectPath) {
 # 1. Create project directory and copy template
 Write-Host "`n[1/5] Copying AI Operating System template..." -ForegroundColor Green
 New-Item -ItemType Directory -Path $ProjectPath -Force | Out-Null
-$templateFiles = Get-ChildItem -Path $TemplateDir -Recurse -File
+$templateFiles = Get-ChildItem -Path $TemplateDir -Recurse -File -Force
 foreach ($file in $templateFiles) {
     $relative = $file.FullName.Substring($TemplateDir.Length).TrimStart("\", "/")
     $destFile = Join-Path $ProjectPath $relative

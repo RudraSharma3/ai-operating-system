@@ -8,3 +8,8 @@ AGENTS.md
 scripts/
 .github/workflows/
 .ai/deps-approved.txt
+.ai/verify.conf
+.ai/secret-allowlist.txt
+.ai/secret-patterns.txt
+.ai-os/scripts/
+.claude/

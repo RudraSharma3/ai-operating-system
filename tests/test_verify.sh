@@ -445,10 +445,12 @@ python|requests|HTTP library|2026-10-29|@tester
 python|definitely-nonexistent-xyz-987|Missing library|2026-10-29|@tester
 python|reqeusts|Typo library|2026-10-29|@tester
 EOF
-    cat << 'EOF' > "$sandbox/mock_registry.json"
+    local yesterday
+    yesterday=$(python3 -c 'import datetime; print(datetime.date.today() - datetime.timedelta(days=1))')
+    cat << EOF > "$sandbox/mock_registry.json"
 {
   "python:requests": {
-    "publish_date": "2026-10-28",
+    "publish_date": "$yesterday",
     "exists": true
   },
   "python:definitely-nonexistent-xyz-987": {

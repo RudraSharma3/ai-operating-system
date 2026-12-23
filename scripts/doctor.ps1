@@ -104,8 +104,15 @@ if (Test-Path $hookFile) {
 Push-Location $target
 try {
     $hooksPath = (git config core.hooksPath 2>$null)
-    if ($hooksPath) {
+    $hookDir = (git rev-parse --git-path hooks 2>$null)
+    # husky 9 runs the project-owned .husky/pre-commit from its generated .husky/_ folder
+    if ($hooksPath -match '\.husky/_/?$') { $hookDir = ".husky" }
+    $activeHook = if ($hookDir) { Join-Path $hookDir "pre-commit" } else { $null }
+    $chained = $activeHook -and (Test-Path $activeHook) -and ((Get-Content $activeHook -Raw) -match '\.githooks/pre-commit')
+    if (($hooksPath -eq ".githooks") -or $chained) {
         Register-CheckRecord 6 "Git hook is active in core.hooksPath" "PASS"
+    } elseif ($hooksPath) {
+        Register-CheckRecord 6 "Git hook is active in core.hooksPath" "FAIL" "core.hooksPath is '$hooksPath' but its pre-commit does not run .githooks/pre-commit (re-run the AI-OS installer to chain it)"
     } else {
         Register-CheckRecord 6 "Git hook is active in core.hooksPath" "FAIL" "core.hooksPath is not configured in git (run 'powershell scripts/bootstrap.ps1' or 'bash scripts/bootstrap.sh' to initialize)"
     }

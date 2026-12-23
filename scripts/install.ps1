@@ -73,7 +73,7 @@ if (-not (Test-Path $TargetPath)) {
 
 # Step 1: Per-File Non-Destructive Copy
 Write-Host "`n[1/3] Copying AI-OS architecture, rule files, and playbooks..." -ForegroundColor Green
-$templateFiles = Get-ChildItem -Path $TemplateDir -Recurse -File
+$templateFiles = Get-ChildItem -Path $TemplateDir -Recurse -File -Force
 foreach ($file in $templateFiles) {
     $relative = $file.FullName.Substring($TemplateDir.Length).TrimStart("\", "/")
     $normalizedRel = $relative.Replace("\", "/")
@@ -177,41 +177,38 @@ if (-not (Test-Path $destAiDir)) { New-Item -ItemType Directory -Path $destAiDir
 $destPrivNames = Join-Path $destAiDir "private-names.txt"
 if (-not (Test-Path $destPrivNames)) { "" | Set-Content -Path $destPrivNames -Encoding UTF8 }
 
+function Get-AiOsPython {
+    foreach ($candidate in @($env:AI_OS_PYTHON_BIN, "python3", "python")) {
+        if (-not $candidate -or -not (Get-Command $candidate -ErrorAction SilentlyContinue)) { continue }
+        & $candidate -c "import sys; sys.exit(sys.version_info < (3, 9))" 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $candidate }
+    }
+    return $null
+}
+
 # Step 2: Configure Git Hooks and Chaining
 Write-Host "`n[2/3] Configuring secret protection and Git hooks..." -ForegroundColor Green
 Push-Location $TargetPath
 try {
-    if (Test-Path ".git") {
+    $guardArmed = $true
+    $pythonBin = Get-AiOsPython
+    if ($pythonBin) {
+        & $pythonBin (Join-Path $RepoRoot "scripts/ai_os.py") wire-hooks $TargetPath
+        if ($LASTEXITCODE -ne 0) { $guardArmed = $false }
+    } else {
         $existingHooksPath = (git config core.hooksPath 2>$null)
-        if ($existingHooksPath -and ($existingHooksPath -ne ".githooks")) {
-            Write-Host "  [INFO] Detected existing core.hooksPath='$existingHooksPath'." -ForegroundColor Cyan
-            Write-Host "         Preserving existing hook path and chaining AI-OS guard..." -ForegroundColor Cyan
-            if (-not (Test-Path $existingHooksPath)) {
-                New-Item -ItemType Directory -Path $existingHooksPath -Force | Out-Null
-            }
-            $targetHook = Join-Path $existingHooksPath "pre-commit"
-            $chainCmd = '[ -f .githooks/pre-commit ] && .githooks/pre-commit "$@"'
-            if (Test-Path $targetHook) {
-                $hookContent = Get-Content $targetHook -Raw -ErrorAction SilentlyContinue
-                if ($hookContent -notmatch "\.githooks/pre-commit") {
-                    $appendVal = "`n# AI-OS Pre-Commit Guard Chained Delegation`n" + $chainCmd
-                    Add-Content -Path $targetHook -Value $appendVal
-                    Write-Host "  + Chained AI-OS guard into $targetHook" -ForegroundColor Gray
-                } else {
-                    Write-Host "  = AI-OS guard already chained in $targetHook" -ForegroundColor DarkGray
-                }
-            } else {
-                $lines = @(
-                    "#!/usr/bin/env bash",
-                    "# Chained pre-commit hook delegating to AI-OS guard",
-                    $chainCmd
-                )
-                [System.IO.File]::WriteAllLines($targetHook, $lines)
-                Write-Host "  + Created $targetHook with AI-OS guard delegation" -ForegroundColor Gray
-            }
-        } else {
+        $hookDir = (git rev-parse --git-path hooks 2>$null)
+        $activeHooks = @()
+        if ($hookDir -and (Test-Path $hookDir)) {
+            $activeHooks = @(Get-ChildItem -Path $hookDir -File | Where-Object { $_.Extension -ne ".sample" })
+        }
+        if ($hookDir -and -not $existingHooksPath -and $activeHooks.Count -eq 0) {
             git config core.hooksPath .githooks
             Write-Host "  + Set core.hooksPath to .githooks" -ForegroundColor Gray
+        } elseif ($existingHooksPath -ne ".githooks") {
+            $guardArmed = $false
+            Write-Host "  ! Python 3.9+ was not found, so existing git hooks were left alone and the guard is NOT armed." -ForegroundColor Yellow
+            Write-Host "    Add this line to your pre-commit hook:  bash .githooks/pre-commit || exit 1" -ForegroundColor Yellow
         }
     }
 } finally {
@@ -231,9 +228,18 @@ if ($WithClaudeHooks) {
     if (Test-Path $hooksSrc) {
         Copy-Item -Path (Join-Path $hooksSrc "*.sh") -Destination $destHooks -Force -ErrorAction SilentlyContinue
         Copy-Item -Path (Join-Path $hooksSrc "*.ps1") -Destination $destHooks -Force -ErrorAction SilentlyContinue
-        Copy-Item -Path (Join-Path $hooksSrc "settings.json") -Destination (Join-Path $destClaude "settings.json") -Force
         Write-Host "  + Installed optional Claude Code hooks into .claude/hooks/" -ForegroundColor Gray
-        Write-Host "  + Configured Claude Code settings in .claude/settings.json" -ForegroundColor Gray
+        $settingsSrc = Join-Path $hooksSrc "settings.json"
+        $settingsDest = Join-Path $destClaude "settings.json"
+        if ($pythonBin) {
+            & $pythonBin (Join-Path $RepoRoot "scripts/ai_os.py") wire-hooks $TargetPath --claude-settings $settingsSrc
+        } elseif (-not (Test-Path $settingsDest)) {
+            Copy-Item -Path $settingsSrc -Destination $settingsDest
+            Write-Host "  + Configured Claude Code settings in .claude/settings.json" -ForegroundColor Gray
+        } else {
+            Copy-Item -Path $settingsSrc -Destination "$settingsDest.ai-os-update" -Force
+            Write-Host "  ! Existing .claude/settings.json kept. Merge .claude/settings.json.ai-os-update by hand." -ForegroundColor Yellow
+        }
     }
 }
 
@@ -247,6 +253,7 @@ if (Test-Path $doctorScript) {
 Write-Host "`n========================================================================" -ForegroundColor Yellow
 Write-Host " Hey $gitUser! AI-OS by Rudra is successfully integrated" -ForegroundColor Yellow
 Write-Host "    into your project '$projectName'!" -ForegroundColor Yellow
+if (-not $guardArmed) { Write-Host " The commit guard is NOT armed. See the messages under step 2/3." -ForegroundColor Red }
 Write-Host "========================================================================" -ForegroundColor Yellow
 
 Write-Host "`n NEXT STEP: Open '$projectName' in your AI IDE (Antigravity/Cursor/Claude Code)" -ForegroundColor Cyan

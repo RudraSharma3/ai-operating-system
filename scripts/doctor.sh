@@ -121,8 +121,13 @@ fi
 
 # 6. Active git hook configuration
 HOOKS_PATH=$(git config core.hooksPath 2>/dev/null || true)
-if [ -n "$HOOKS_PATH" ]; then
+ACTIVE_HOOK="$(git rev-parse --git-path hooks 2>/dev/null || echo .git/hooks)/pre-commit"
+# husky 9 runs the project-owned .husky/pre-commit from its generated .husky/_ folder
+[[ "$HOOKS_PATH" =~ \.husky/_/?$ ]] && ACTIVE_HOOK=".husky/pre-commit"
+if [ "$HOOKS_PATH" = ".githooks" ] || grep -F -q ".githooks/pre-commit" "$ACTIVE_HOOK" 2>/dev/null; then
     record_check 6 "Git hook is active in core.hooksPath" "PASS" ""
+elif [ -n "$HOOKS_PATH" ]; then
+    record_check 6 "Git hook is active in core.hooksPath" "FAIL" "core.hooksPath is '$HOOKS_PATH' but its pre-commit does not run .githooks/pre-commit (re-run the AI-OS installer to chain it)"
 else
     record_check 6 "Git hook is active in core.hooksPath" "FAIL" "core.hooksPath is not configured in git (run 'bash scripts/bootstrap.sh' or 'powershell scripts/bootstrap.ps1' to initialize)"
 fi

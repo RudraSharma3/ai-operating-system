@@ -21,6 +21,14 @@ while [[ $# -gt 0 ]]; do
             OWNER_HANDLE="${1#*=}"
             shift
             ;;
+        -h|--help)
+            echo "Usage: install.sh [--owner @user|@org/team] [--with-claude-hooks] [project-path]"
+            exit 0
+            ;;
+        -*)
+            echo "Error: Unknown option '$1'. See install.sh --help" >&2
+            exit 1
+            ;;
         *)
             TARGET_PATH="$1"
             shift
@@ -73,6 +81,14 @@ PROJECT_NAME=$(basename "$TARGET_PATH")
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 TEMPLATE_DIR="$REPO_ROOT/templates/project"
+AI_OS_VERSION=$(tr -d '[:space:]' < "$REPO_ROOT/VERSION" 2>/dev/null || echo "unknown")
+PYTHON_BIN=""
+for candidate in "${AI_OS_PYTHON_BIN:-python3}" python3 python; do
+    if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+        PYTHON_BIN="$candidate"
+        break
+    fi
+done
 
 echo ""
 echo -e "\033[36m    ___    ____      ____  _____ \033[0m"
@@ -80,7 +96,7 @@ echo -e "\033[36m   /   |  /  _/     / __ \/ ___/ \033[0m"
 echo -e "\033[36m  / /| |  / /______/ / / /\__ \  \033[0m"
 echo -e "\033[36m / ___ |_/ /_____/ /_/ /___/ /  \033[0m"
 echo -e "\033[36m/_/  |_/___/      \____//____/   \033[0m"
-echo -e "\033[35m   ++ AI OPERATING SYSTEM v2.0 ++\033[0m"
+echo -e "\033[35m   ++ AI OPERATING SYSTEM v${AI_OS_VERSION} ++\033[0m"
 echo -e "\033[90m       by Rudra Sharma\033[0m"
 echo ""
 
@@ -203,41 +219,18 @@ mkdir -p "$TARGET_PATH/.ai"
 echo ""
 echo "[2/3] Configuring secret protection and Git hooks..."
 cd "$TARGET_PATH"
-if [ -d ".git" ]; then
-    [ -f ".githooks/pre-commit" ] && chmod +x .githooks/pre-commit 2>/dev/null || true
-    
-    EXISTING_HOOKS_PATH=$(git config core.hooksPath 2>/dev/null || true)
-    if [ -n "$EXISTING_HOOKS_PATH" ] && [ "$EXISTING_HOOKS_PATH" != ".githooks" ]; then
-        echo "  ℹ️ Detected existing core.hooksPath='$EXISTING_HOOKS_PATH'."
-        echo "     Preserving existing hook path and chaining AI-OS guard..."
-        mkdir -p "$EXISTING_HOOKS_PATH"
-        TARGET_HOOK="$EXISTING_HOOKS_PATH/pre-commit"
-        CHAIN_CMD='[ -f .githooks/pre-commit ] && .githooks/pre-commit "$@"'
-        if [ -f "$TARGET_HOOK" ]; then
-            if ! grep -F -q ".githooks/pre-commit" "$TARGET_HOOK" 2>/dev/null; then
-                {
-                    echo ""
-                    echo "# AI-OS Pre-Commit Guard Chained Delegation"
-                    echo "$CHAIN_CMD"
-                } >> "$TARGET_HOOK"
-                chmod +x "$TARGET_HOOK" 2>/dev/null || true
-                echo "  + Chained AI-OS guard into $TARGET_HOOK"
-            else
-                echo "  = AI-OS guard already chained in $TARGET_HOOK"
-            fi
-        else
-            cat << 'EOF' > "$TARGET_HOOK"
-#!/usr/bin/env bash
-# Chained pre-commit hook delegating to AI-OS guard
-[ -f .githooks/pre-commit ] && .githooks/pre-commit "$@"
-EOF
-            chmod +x "$TARGET_HOOK" 2>/dev/null || true
-            echo "  + Created $TARGET_HOOK with AI-OS guard delegation"
-        fi
-    else
-        git config core.hooksPath .githooks
-        echo "  + Set core.hooksPath to .githooks"
-    fi
+GUARD_ARMED=true
+if [ -n "$PYTHON_BIN" ]; then
+    "$PYTHON_BIN" "$REPO_ROOT/scripts/ai_os.py" wire-hooks "$TARGET_PATH" || GUARD_ARMED=false
+elif [ -z "$(git config core.hooksPath 2>/dev/null)" ] && git rev-parse --git-dir >/dev/null 2>&1 \
+    && [ -z "$(find "$(git rev-parse --git-path hooks)" -type f ! -name '*.sample' 2>/dev/null)" ]; then
+    chmod +x .githooks/pre-commit 2>/dev/null || true
+    git config core.hooksPath .githooks
+    echo "  + Set core.hooksPath to .githooks"
+elif [ "$(git config core.hooksPath 2>/dev/null)" != ".githooks" ]; then
+    GUARD_ARMED=false
+    echo "  ! Python 3.9+ was not found, so existing git hooks were left alone and the guard is NOT armed."
+    echo "    Add this line to your pre-commit hook:  bash .githooks/pre-commit || exit 1"
 fi
 
 # Step 2.5: Optional Claude Code Hooks (Opt-In)
@@ -253,9 +246,16 @@ if [ "$WITH_CLAUDE_HOOKS" = true ]; then
         cp "$HOOKS_SRC"/*.sh "$TARGET_PATH/.claude/hooks/" 2>/dev/null || true
         cp "$HOOKS_SRC"/*.ps1 "$TARGET_PATH/.claude/hooks/" 2>/dev/null || true
         chmod +x "$TARGET_PATH/.claude/hooks"/*.sh 2>/dev/null || true
-        cp "$HOOKS_SRC/settings.json" "$TARGET_PATH/.claude/settings.json"
         echo "  + Installed optional Claude Code hooks into .claude/hooks/"
-        echo "  + Configured Claude Code settings in .claude/settings.json"
+        if [ -n "$PYTHON_BIN" ]; then
+            "$PYTHON_BIN" "$REPO_ROOT/scripts/ai_os.py" wire-hooks "$TARGET_PATH" --claude-settings "$HOOKS_SRC/settings.json"
+        elif [ ! -f "$TARGET_PATH/.claude/settings.json" ]; then
+            cp "$HOOKS_SRC/settings.json" "$TARGET_PATH/.claude/settings.json"
+            echo "  + Configured Claude Code settings in .claude/settings.json"
+        else
+            cp "$HOOKS_SRC/settings.json" "$TARGET_PATH/.claude/settings.json.ai-os-update"
+            echo "  ! Existing .claude/settings.json kept. Merge .claude/settings.json.ai-os-update by hand."
+        fi
     fi
 fi
 
@@ -270,6 +270,7 @@ echo ""
 echo "========================================================================"
 echo " 🎉 Hey $GIT_USER! AI-OS by Rudra is successfully integrated"
 echo "    into your project '$PROJECT_NAME'!"
+[ "$GUARD_ARMED" = false ] && echo " ⚠️  The commit guard is NOT armed. See the messages under step 2/3."
 echo "========================================================================"
 echo ""
 echo "📌 NEXT STEP: Open '$PROJECT_NAME' in your AI IDE and paste this prompt:"

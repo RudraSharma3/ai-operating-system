@@ -35,7 +35,7 @@ if ($DryRun) {
     Write-Host " Mode: DRY RUN (no files will be modified)" -ForegroundColor Yellow
 }
 
-$textExtensions = @(".md", ".txt", ".json", ".sh", ".ps1", ".gitattributes", ".gitignore", "")
+$textExtensions = @(".md", ".mdc", ".txt", ".json", ".sh", ".ps1", ".py", ".conf", ".yml", ".gitattributes", ".gitignore", "")
 
 function Get-FileHashString($filePath) {
     if (-not (Test-Path $filePath)) { return $null }
@@ -103,7 +103,8 @@ foreach ($prop in $upstreamManifest.files.PSObject.Properties) {
                     $updateCandidate = $dstFile + ".ai-os-update"
                     Copy-Item -Path $srcFile -Destination $updateCandidate -Force
                 }
-                $newTargetFiles[$relPath] = $currentHash
+                # Not recorded: a recorded hash would mark the customized file as
+                # unmodified, and the next upgrade would overwrite it.
             }
         }
     }

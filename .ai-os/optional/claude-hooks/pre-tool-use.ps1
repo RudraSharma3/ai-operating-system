@@ -24,7 +24,7 @@ if ($toolName -in $writeTools) {
                   else { "" }
     $targetPath = $targetPath.ToString().Replace("\", "/").Trim()
     
-    if ($targetPath -match "(^|/)(AGENTS\.md|\.ai/rules/.*|\.githooks/.*|scripts/.*|\.ai/deps-approved\.txt)$") {
+    if ($targetPath -match "(^|/)(AGENTS\.md|\.ai/rules/.*|\.githooks/.*|scripts/.*|\.ai/(deps-approved|secret-allowlist|secret-patterns)\.txt|\.ai/verify\.conf|\.ai-os/scripts/.*|\.claude/(hooks/.*|settings\.json)|\.github/workflows/ai-os-gate\.yml)$") {
         if ($env:AI_OS_ALLOW_GOVERNANCE_EDIT -ne "1") {
             @{
                 hookSpecificOutput = @{
@@ -80,6 +80,23 @@ if ($toolName -in $shellTools) {
                 }
             } | ConvertTo-Json -Depth 4
             exit 0
+        }
+    }
+
+    # Check 4: Package installs that no human approved. The command text is parsed, never executed.
+    $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { "." }
+    $verifier = @(".ai-os/scripts/ai_os_verify.py", "scripts/ai_os_verify.py") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $py = @("python3", "python") | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if ($verifier -and $py) {
+        $reason = ($cmd | & $py $verifier check-command --target $root) -join " "
+        if ($LASTEXITCODE -eq 1 -and $reason.StartsWith("Unapproved package install")) {
+            @{
+                hookSpecificOutput = @{
+                    hookEventName = "PreToolUse"
+                    permissionDecision = "deny"
+                    permissionDecisionReason = $reason
+                }
+            } | ConvertTo-Json -Depth 4
         }
     }
 }

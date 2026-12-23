@@ -63,6 +63,7 @@ if (Test-Path (Join-Path $root ".ai/import-aliases.txt")) { Copy-Item -Path (Joi
 if (Test-Path (Join-Path $root ".ai/verify.conf")) { Copy-Item -Path (Join-Path $root ".ai/verify.conf") -Destination (Join-Path $aiDir "verify.conf") -Force }
 Copy-Item -Path (Join-Path $root ".githooks/pre-commit") -Destination (Join-Path $hooksDir "pre-commit") -Force
 Copy-Item -Path (Join-Path $root "scripts/ai_os_verify.py") -Destination (Join-Path $scriptsDir "ai_os_verify.py") -Force
+Copy-Item -Path (Join-Path $root "scripts/ai_os.py") -Destination (Join-Path $scriptsDir "ai_os.py") -Force
 Copy-Item -Path (Join-Path $root "scripts/ai-os-verify.sh") -Destination (Join-Path $scriptsDir "ai-os-verify.sh") -Force
 Copy-Item -Path (Join-Path $root "scripts/ai-os-verify.ps1") -Destination (Join-Path $scriptsDir "ai-os-verify.ps1") -Force
 Copy-Item -Path (Join-Path $root "scripts/ai-os-run") -Destination (Join-Path $scriptsDir "ai-os-run") -Force
@@ -78,6 +79,16 @@ Copy-Item -Path (Join-Path $root ".cursor/rules/agents.mdc") -Destination (Join-
 $githubDir = Join-Path $targetDir ".github"
 if (-not (Test-Path $githubDir)) { New-Item -ItemType Directory -Path $githubDir -Force | Out-Null }
 Copy-Item -Path (Join-Path $root ".github/copilot-instructions.md") -Destination (Join-Path $githubDir "copilot-instructions.md") -Force
+$workflowsDir = Join-Path $githubDir "workflows"
+if (-not (Test-Path $workflowsDir)) { New-Item -ItemType Directory -Path $workflowsDir -Force | Out-Null }
+Copy-Item -Path (Join-Path $root ".github/workflows/ai-os-gate.yml") -Destination (Join-Path $workflowsDir "ai-os-gate.yml") -Force
+# Claude Code reads .claude/skills; tools that follow the shared convention read .agents/skills
+foreach ($skillsRel in @(".claude/skills", ".agents/skills")) {
+    $skillsDir = Join-Path $targetDir $skillsRel
+    if (Test-Path $skillsDir) { Remove-Item -Path $skillsDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $skillsDir -Force | Out-Null
+    Copy-Item -Path (Join-Path $root "skills/*") -Destination $skillsDir -Recurse -Force
+}
 $rawCo = Get-Content (Join-Path $root ".github/CODEOWNERS") -Raw
 $cleanCo = $rawCo -replace ' @[a-zA-Z0-9_\-]+', ''
 Set-Content -Path (Join-Path $githubDir "CODEOWNERS") -Value $cleanCo -NoNewline
@@ -95,7 +106,7 @@ if (Test-Path (Join-Path $root "mcp.json")) {
 
 # 5. Generate .ai-os/manifest.json
 $manifestPath = Join-Path $targetDir ".ai-os/manifest.json"
-$files = Get-ChildItem -Path $targetDir -Recurse -File | Where-Object {
+$files = Get-ChildItem -Path $targetDir -Recurse -File -Force | Where-Object {
     $_.FullName -ne $manifestPath -and $_.Name -notin @("private-names.txt", ".DS_Store") -and $_.Extension -ne ".tmp"
 }
 
@@ -104,7 +115,7 @@ foreach ($f in ($files | Sort-Object FullName)) {
     $rel = $f.FullName.Substring($targetDir.Length + 1).Replace("\", "/")
     $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
     $ext = [System.IO.Path]::GetExtension($f.FullName).ToLower()
-    if ($ext -in @(".md", ".mdc", ".txt", ".json", ".sh", ".ps1", ".py", ".conf", ".gitattributes", ".gitignore", "")) {
+    if ($ext -in @(".md", ".mdc", ".txt", ".json", ".sh", ".ps1", ".py", ".conf", ".yml", ".gitattributes", ".gitignore", "")) {
         $text = [System.Text.Encoding]::UTF8.GetString($bytes)
         $normalizedText = $text.Replace("`r`n", "`n")
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalizedText)
