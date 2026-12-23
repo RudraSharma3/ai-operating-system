@@ -1,6 +1,6 @@
 # AI-OS Handoff
 
-State as of 2026-11-06, with the unreleased work of 2026-12-23 listed in section 3. Verify this before relying on it: run the commands in section 6 and compare.
+State as of 2026-11-06, with v2.6.0 (2026-12-23) listed in section 3. Verify this before relying on it: run the commands in section 6 and compare.
 
 ## 1. What AI-OS Is
 
@@ -40,7 +40,7 @@ Threat model: `docs/threat-model.md`. Sources: `docs/sources.md`. Local hooks ca
 - **Branch protection on main**: strict; required checks are Linux, macOS, and Windows Verification; 1 code-owner review; stale reviews dismissed; `enforce_admins` false; no force pushes or deletions.
 - **Hook overhead**: +0.7350s median with 50 staged files, Windows 11. Linux and macOS are not measured.
 
-- **Unreleased (2026-12-23)**: CLI with `scan`, `ci` and `uninstall`, pull request gate workflow, 10 skills, and fixes for dependency-gate bypasses and installer data loss. See `[Unreleased]` in the CHANGELOG. `VERSION` is unchanged; releasing needs the owner's instruction.
+- **v2.6.0 (prepared 2026-12-23, not yet tagged)**: CLI with `scan`, `ci` and `uninstall`, pull request gate workflow, 10 skills, and fixes for dependency-gate bypasses and installer data loss. PR #19 was merged as `12aaa5f428a4a1d7472c540f4a2212c12eef75de` on the owner's instruction, without a code-owner review. All CI jobs passed on its head `04b8582`.
 
 ## 4. Rules For Agents Working Here
 
