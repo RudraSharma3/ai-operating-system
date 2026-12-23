@@ -69,7 +69,7 @@ if os.path.isfile(target_manifest_path):
 else:
     print(' [LEGACY] No prior manifest found (pre-manifest legacy install detected). Migrating cleanly to manifest tracking...')
 
-text_extensions = {'.md', '.mdc', '.txt', '.json', '.sh', '.ps1', '.gitattributes', '.gitignore', ''}
+text_extensions = {'.md', '.mdc', '.txt', '.json', '.sh', '.ps1', '.py', '.conf', '.yml', '.gitattributes', '.gitignore', ''}
 
 def get_file_hash(path):
     if not os.path.isfile(path):

@@ -387,6 +387,28 @@ class InstallSafety(RepoCase):
         self.cli("uninstall", ".")
         self.assertEqual(self.read("docs/conventions.md"), "OUR RULES\n")
 
+    def test_upgrade_ignores_windows_line_endings(self):
+        # git on Windows checks text files out with CRLF, which is not a customization
+        self.install()
+        paths = (".ai-os/scripts/ai_os_verify.py", ".ai/verify.conf", ".github/workflows/ai-os-gate.yml", ".cursor/rules/agents.mdc")
+
+        def check(output):
+            self.assertIn("Upgrade Summary", output)
+            for path in paths:
+                self.assertNotIn("Preserved customized: " + path, output)
+        for path in paths:
+            full = os.path.join(self.repo, path)
+            with open(full, "rb") as f:
+                data = f.read()
+            with open(full, "wb") as f:
+                f.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        res = run([BASH, os.path.join(SCRIPTS, "upgrade.sh").replace("\\", "/"), "--target", self.repo.replace("\\", "/")], self.dir)
+        check(res.stdout)
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        if shell:
+            res = run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(SCRIPTS, "upgrade.ps1"), "-Target", self.repo], self.dir)
+            check(res.stdout)
+
     def test_uninstall_restores_the_project(self):
         self.write(".gitignore", "dist/\n")
         self.write("CLAUDE.md", "client file\n")

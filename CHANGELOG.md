@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Client hooks disabled**: installing set `core.hooksPath` and silently stopped existing `.git/hooks`. They are now kept and chained, as are husky 9 and non-shell hooks. The guard runs first, so an early `exit 0` cannot skip it.
 - **Settings overwritten**: `--with-claude-hooks` replaced `.claude/settings.json`. It is now merged, with a backup.
 - **Second upgrade overwrote customized files**: upgrade recorded the customized hash as shipped (Bash and PowerShell).
+- On Windows, `upgrade` treated unmodified `.py`, `.conf` and `.mdc` files as customized because of CRLF line endings, so they never upgraded.
 - Installing into a git worktree left the guard unarmed. File names with spaces broke the import check.
 - `install.ps1` and `init-project.ps1` skipped dotfiles on macOS and Linux.
 - The documented `pypi|name` approval format was never matched. It is now an alias of `python`.
