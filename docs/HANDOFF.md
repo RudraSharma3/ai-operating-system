@@ -1,6 +1,6 @@
 # AI-OS Handoff
 
-State as of 2026-11-06, with v2.6.0 (2026-12-23) listed in section 3. Verify this before relying on it: run the commands in section 6 and compare.
+State as of 2026-11-06, with v2.6.0 (published 2026-12-24) listed in section 3. Verify this before relying on it: run the commands in section 6 and compare.
 
 ## 1. What AI-OS Is
 
@@ -32,15 +32,14 @@ Threat model: `docs/threat-model.md`. Sources: `docs/sources.md`. Local hooks ca
 
 ## 3. Current State
 
-- **Release**: v2.5.0, published 2026-11-05 at merge commit `f3a99fcbd8e5cb48cb3d7ae90c1f115c0c052926`.
+- **Latest release**: v2.6.0, published 2026-12-24 at merge commit `64a2a816e45b68a8e208077cf0f197e129f4f08a`. It adds a CLI with `scan`, `ci` and `uninstall`, a pull request gate workflow and 10 skills, and fixes dependency-gate bypasses and installer data loss. PR #19 (`12aaa5f428a4a1d7472c540f4a2212c12eef75de`) and release PR #20 were merged on the owner's instruction, without a code-owner review. All CI jobs passed on their heads `04b8582` and `c1493f8`.
+- **Previous release**: v2.5.0, published 2026-11-05 at merge commit `f3a99fcbd8e5cb48cb3d7ae90c1f115c0c052926`.
 - **PR #14**: merged with an owner-authorized admin bypass. It had no code-owner review, because no second code owner exists.
-- **CI**: run `42120032947` passed on Linux, macOS, and Windows at that commit.
-- **PR #17**: merged to `main` after the release as `4503d7cd17a7a5d230ee08ff79eac9b3df512f8f`, also with an owner-authorized admin bypass. It aligns `docs/dependabot-cooldown-keys.json` with GitHub's 34 documented ecosystem values. It is listed under `[Unreleased]` in the CHANGELOG and is not in v2.5.0.
+- **CI for v2.5.0**: run `42120032947` passed on Linux, macOS, and Windows at the v2.5.0 commit.
+- **PR #17**: merged to `main` after the release as `4503d7cd17a7a5d230ee08ff79eac9b3df512f8f`, also with an owner-authorized admin bypass. It aligns `docs/dependabot-cooldown-keys.json` with GitHub's 34 documented ecosystem values. It is not in v2.5.0; it shipped in v2.6.0.
 - **Last full local suite**: commit `b8d88b0`, Windows 11, all 13 commands exit 0.
 - **Branch protection on main**: strict; required checks are Linux, macOS, and Windows Verification; 1 code-owner review; stale reviews dismissed; `enforce_admins` false; no force pushes or deletions.
 - **Hook overhead**: +0.7350s median with 50 staged files, Windows 11. Linux and macOS are not measured.
-
-- **v2.6.0 (prepared 2026-12-23, not yet tagged)**: CLI with `scan`, `ci` and `uninstall`, pull request gate workflow, 10 skills, and fixes for dependency-gate bypasses and installer data loss. PR #19 was merged as `12aaa5f428a4a1d7472c540f4a2212c12eef75de` on the owner's instruction, without a code-owner review. All CI jobs passed on its head `04b8582`.
 
 ## 4. Rules For Agents Working Here
 
@@ -94,7 +93,7 @@ Every pinned SHA matches its upstream tag. Each release was at least 14 days old
 git fetch --all --prune
 git log --oneline -5 origin/main
 gh pr list --state open
-gh release view v2.5.0
+gh release view v2.6.0
 bash tests/run_tests.sh
 bash scripts/doctor.sh --ci .
 bash evals/run_task.sh --task all --reference
