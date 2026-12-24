@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-23
+
 ### Added
 - **Command line (`scripts/ai_os.py`)**: `scan` (read-only repository audit with text, JSON and HTML reports, optional git history search), `ci` (pull request gate), `uninstall`, `wire-hooks`, plus `install`, `upgrade` and `doctor`. Standard library only, no network calls.
 - **Pull request gate (`.github/workflows/ai-os-gate.yml`)**: installed into projects. Reads policy, approvals, allowlist and the gate script from the base commit, so a pull request cannot relax its own rules.
