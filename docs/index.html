@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI-OS: audits and guardrails for teams using AI coding agents</title>
+<meta name="description" content="Find leaked keys, unreviewed packages and missing checks in a repository where AI agents write code. Then block leaked keys and unapproved packages on every commit and pull request.">
+<meta name="theme-color" content="#f3f5f2">
+<meta property="og:title" content="AI-OS: audits and guardrails for teams using AI coding agents">
+<meta property="og:description" content="Find leaked keys, unreviewed packages and missing checks. Then block leaked keys and unapproved packages before they merge.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rudrasharma3.github.io/ai-operating-system/">
+<link rel="canonical" href="https://rudrasharma3.github.io/ai-operating-system/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2317211c' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23eef2ee' d='M6 9h5v14H6zm7.5 0h5v14h-5z'/%3E%3Cpath fill='%23ff9a8c' d='M21 9h5v14h-5z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="./">AI-OS</a>
+  <nav aria-label="Main"><a href="#stops">What it stops</a><a href="#work">How it works</a><a href="#download">Download</a></nav>
+  <a class="btn" href="https://www.linkedin.com/in/rudra-sharma-3508a227b">Request an audit</a>
+</header>
+
+<main id="main">
+<section class="wrap hero">
+  <div class="say">
+    <h1>AI agents write your code. Check what they can get past you.</h1>
+    <p class="lead">I audit your repository for leaked keys, unreviewed packages and missing checks. Then I set up AI-OS, which blocks leaked keys and unapproved packages on every commit and pull request.</p>
+    <div class="actions">
+      <a class="btn" href="https://www.linkedin.com/in/rudra-sharma-3508a227b">Request an audit</a>
+      <a class="link" href="sample-report.html">Read the sample report</a>
+    </div>
+  </div>
+  <div class="sheet">
+    <p class="of">Sample report, made-up shop</p>
+    <p class="score">15<small>out of 100</small></p>
+    <table class="areas">
+      <tr><th scope="row">Secrets</th><td><div class="bar" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></div></td><td>0 of 4</td></tr>
+      <tr><th scope="row">Dependencies</th><td><div class="bar" aria-hidden="true"><i class="f"></i><i class="f"></i><i class="w"></i><i></i></div></td><td>0 of 3</td></tr>
+      <tr><th scope="row">Agent control</th><td><div class="bar" aria-hidden="true"><i class="p"></i><i class="w"></i><i class="f"></i><i class="f"></i></div></td><td>1 of 4</td></tr>
+      <tr><th scope="row">Merge gate</th><td><div class="bar" aria-hidden="true"><i class="w"></i><i class="f"></i><i class="f"></i><i class="w"></i><i class="f"></i></div></td><td>0 of 5</td></tr>
+      <tr><th scope="row">Delivery basics</th><td><div class="bar" aria-hidden="true"><i class="f"></i><i class="w"></i></div></td><td>0 of 2</td></tr>
+    </table>
+    <p class="first"><strong>Fix first:</strong> 1 possible credential in tracked files. Rotate it, then move it to a secret manager.</p>
+  </div>
+</section>
+
+<section class="stops" id="stops">
+  <div class="wrap">
+    <h2>Three mistakes that stop here</h2>
+    <p>This is output from the tool on a test project, shortened to the lines that matter.</p>
+    <article class="stop">
+      <div><h3>A live key in the code</h3><p>Once a key is committed, anyone who can read the code can use it. The commit is refused before that happens.</p></div>
+      <pre tabindex="0" aria-label="Tool output: commit with a key is blocked">$ git commit -m "add payments"
+<b>[AI-OS Guard BLOCKED COMMIT]: High-risk credentials detected in staged code!</b>
+   Detected secret types:
+   • Stripe Secret Key</pre>
+    </article>
+    <article class="stop">
+      <div><h3>A package nobody approved</h3><p>Agents sometimes invent package names, and attackers register them. Each new package needs a named person’s approval first.</p></div>
+      <pre tabindex="0" aria-label="Tool output: commit with an unapproved package is blocked">$ git commit -m "add quick cart"
+<b>[AI-OS Verifier BLOCKED COMMIT]: Unapproved dependencies detected:</b>
+  • npm:react-quick-cart-ai</pre>
+    </article>
+    <article class="stop">
+      <div><h3>A change that rewrites its own rules</h3><p>This pull request skipped the commit check and changed the policy from “block” to “warn”. The server judged it by the original policy.</p></div>
+      <pre tabindex="0" aria-label="Tool output: pull request gate fails"><span>AI-OS gate: 2 files changed</span>
+<b>[FAIL] dependencies: New dependency npm:react-quick-cart-ai has no entry in .ai/deps-approved.txt.</b>
+[WARN] governance: Agent rules or guardrails changed, needs a human review: .ai/verify.conf
+Result: FAIL (1 blocking, 1 warnings)</pre>
+    </article>
+  </div>
+</section>
+
+<section class="wrap work" id="work">
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><h3>Audit</h3><p>With your written permission, I scan one repository and its history on my own machine. The scan changes nothing and runs offline.</p><p class="get">You get a report in plain language, checked by me, with what to fix first.</p></li>
+    <li><h3>Setup</h3><p>I open a pull request that adds the rules, commit checks and merge gate. Existing Git hooks and settings stay in place.</p><p class="get">You review and merge it like any other change.</p></li>
+    <li><h3>Handover</h3><p>Your team tests each protection and learns how to approve packages, upgrade and uninstall.</p><p class="get">You get a signed-off handover document and full control of every file.</p></li>
+  </ol>
+  <p class="note">Works with Claude Code, Cursor, GitHub Copilot, Codex, Gemini and other tools that read <code>AGENTS.md</code>.</p>
+</section>
+
+<section class="limits" id="limits">
+  <div class="wrap">
+    <h2>What it won’t do</h2>
+    <ul>
+      <li>It is not a penetration test or a security certification.</li>
+      <li>It does not look for known vulnerabilities. Keep using a dependency scanner.</li>
+      <li>Package and import checks cover Python, JavaScript and TypeScript only.</li>
+      <li>The merge gate only blocks once you make it a required check on GitHub. New package approvals also need a code-owner review, because a pull request can add its own.</li>
+      <li>It does not stop an AI model from being wrong, and its effect on speed or cost has not been measured.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap get-it" id="download">
+  <h2>Prefer to do it yourself?</h2>
+  <p>AI-OS is free and open source under the MIT license. It needs Git and Python 3.9 or newer, and no account. Scan a project like this:</p>
+  <pre class="cmd" tabindex="0" aria-label="Commands to scan a project"><code>git clone https://github.com/RudraSharma3/ai-operating-system.git
+python3 ai-operating-system/scripts/ai_os.py scan /path/to/project --html report.html</code></pre>
+  <div class="actions"><a class="link" href="https://github.com/RudraSharma3/ai-operating-system/releases/latest">Download the latest release</a><a class="link" href="https://github.com/RudraSharma3/ai-operating-system#readme">Read the documentation</a></div>
+</section>
+</main>
+
+<footer class="close">
+  <div class="wrap">
+    <h2>Start with one repository.</h2>
+    <p class="say">Message me on LinkedIn with your team size and the AI tools you use. Please don’t send code or keys in the message.</p>
+    <div class="actions"><a class="btn light" href="https://www.linkedin.com/in/rudra-sharma-3508a227b">Request an audit</a></div>
+    <div class="foot"><span>Made by Rudra Sharma</span><a href="https://rudrasharma3.github.io/Portfolio/">Portfolio</a><a href="https://github.com/RudraSharma3/ai-operating-system">GitHub</a><a href="https://github.com/RudraSharma3/ai-operating-system/blob/main/docs/threat-model.md">Threat model</a></div>
+  </div>
+</footer>
+</body>
+</html>
