@@ -39,6 +39,7 @@ Threat model: `docs/threat-model.md`. Sources: `docs/sources.md`. Local hooks ca
 - **PR #17**: merged to `main` after the release as `4503d7cd17a7a5d230ee08ff79eac9b3df512f8f`, also with an owner-authorized admin bypass. It aligns `docs/dependabot-cooldown-keys.json` with GitHub's 34 documented ecosystem values. It is not in v2.5.0; it shipped in v2.6.0.
 - **Last full local suite**: commit `b8d88b0`, Windows 11, all 13 commands exit 0.
 - **Branch protection on main**: strict; required checks are Linux, macOS, and Windows Verification; 1 code-owner review; stale reviews dismissed; `enforce_admins` false; no force pushes or deletions.
+- **Website**: `docs/index.html`, `docs/sample-report.html` and `docs/site/`, for GitHub Pages from `main` and `/docs`. The owner must enable Pages in the repository settings.
 - **Hook overhead**: +0.7350s median with 50 staged files, Windows 11. Linux and macOS are not measured.
 
 ## 4. Rules For Agents Working Here

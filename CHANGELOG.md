@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Website (`docs/index.html`, `docs/sample-report.html`)**: static page for GitHub Pages, with no scripts, trackers or external requests.
+
+### Fixed
+- README overstated the pull request gate. A valid package approval added in the same pull request warns instead of failing, so code-owner review is required to enforce it.
+
 ## [2.6.0] - 2026-12-23
 
 ### Added

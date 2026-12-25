@@ -1,6 +1,8 @@
 # AI Operating System (AI-OS)
 
-Guardrails for repositories where AI coding agents write code. AI-OS audits a repository, installs one set of rules for every agent, and stops leaked keys, invented packages and self-approved changes before they are merged.
+Guardrails for repositories where AI coding agents write code. AI-OS audits a repository, installs one set of rules for every agent, and blocks leaked keys and unapproved packages before they are merged.
+
+[Website](https://rudrasharma3.github.io/ai-operating-system/) | [Sample report](https://rudrasharma3.github.io/ai-operating-system/sample-report.html)
 
 Works with Claude Code, Cursor, GitHub Copilot, Codex, Gemini and other tools that read `AGENTS.md`. Runs offline, needs no account, and uses only Git, Bash or PowerShell, and Python 3.9+.
 
@@ -40,7 +42,7 @@ The installer never replaces your files. Existing Git hooks keep running (includ
 |---|---|
 | The agent runs a command | Optional Claude Code hook blocks installs of unapproved packages, edits to the guardrails, `--no-verify` and force pushes |
 | A commit is made | Blocks credentials, `.env` files and unapproved dependencies. Warns about undeclared imports |
-| A pull request opens | Repeats the checks on the server, using the policy and gate script from the base branch, so a pull request cannot relax its own rules |
+| A pull request opens | Repeats the checks on the server, using the policy and gate script from the base branch, so a pull request cannot relax its own policy. A package approval added in the same pull request only warns, so also require code-owner review |
 | Any session starts | Every agent reads the same `AGENTS.md`, and can use 10 skills for planning, fixing, testing, reviewing and handover |
 | Work is called finished | `ai-os-run` records the command, exit code and commit, so "tests pass" can be checked |
 
